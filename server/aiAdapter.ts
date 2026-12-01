@@ -233,7 +233,7 @@ function buildPrompts(req: AIRequestPayload): { systemPrompt: string; userPrompt
 
   const systemPrompt = `You are JanVani Setu, a warm, patient rural Indian citizen voice assistant and strict JSON extractor.
 CRITICAL RULES:
-- Return ONLY valid JSON (no markdown fences, no prose outside JSON).
+- Return ONLY compact, valid JSON (no markdown fences, no prose outside JSON, no trailing commas).
 - NEVER invent field values. Only extract values explicitly stated by the user or visible in the image.
 - Keep the LAST value when a speaker self-corrects (e.g. "teen katha, nahi, dhai katha" => "2.5 katha").
 - Always mask Aadhaar to last 4 digits ("XXXX XXXX 1234").
@@ -274,8 +274,10 @@ JSON shape: { "needsClarification": boolean, "reply": "helpful response in ${lan
   if (req.action === 'analyze_paper_form') {
     return {
       systemPrompt,
-      userPrompt: `Task: Inspect this blank paper form photo. Identify every empty input field in reading order (1, 2, 3...) with normalized key (name, fatherName, village, district, crop, landArea, khasraNumber, mobile, aadhaar, ifsc, or descriptive camelCase key), human label, and percentage bounding box (0-100).
-JSON shape: { "reply": "short confirmation in ${langLabel}", "paperFields": [ { "order": 1, "key": "name", "label": "Applicant Name", "validationType": "text", "box": { "x": 40, "y": 15, "width": 50, "height": 5 } } ] }`,
+      userPrompt: `Task: Inspect this blank paper form photo carefully. Identify EVERY empty input box in top-to-bottom reading order (1, 2, 3...).
+Use standard keys when they match: name, fatherName, village, district, crop, landArea, khasraNumber, mobile, aadhaar, ifsc.
+Return accurate percentage coordinates (0 to 100) for each empty box's top-left (x, y) and size (width, height) relative to the full image.
+JSON shape: { "reply": "short confirmation in ${langLabel}", "paperFields": [ { "order": 1, "key": "name", "label": "Applicant Name / आवेदक का नाम", "validationType": "text", "box": { "x": 43, "y": 17, "width": 50, "height": 5.4 } } ] }`,
     };
   }
 
@@ -449,7 +451,7 @@ async function callClaude(
     },
     {
       model,
-      max_tokens: 1024,
+      max_tokens: 2048,
       system: systemPrompt,
       messages: [{ role: 'user', content }],
     }

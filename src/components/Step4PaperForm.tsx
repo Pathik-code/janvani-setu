@@ -111,10 +111,31 @@ export function Step4PaperForm({
         return;
       }
       if (res.fields && Object.keys(res.fields).length > 0) {
-        onUpdateFields({ ...fields, ...res.fields });
+        const merged: Record<string, ExtractedField> = { ...fields };
+        for (const [k, v] of Object.entries(res.fields)) {
+          if (!merged[k]?.value || v.confidence !== 'low') {
+            merged[k] = v;
+          }
+        }
+        if (merged.district?.value && merged.landArea?.landMeta) {
+          const lm = merged.landArea.landMeta;
+          const conv = convertLandArea(lm.localValue, lm.unit, merged.district.value);
+          merged.landArea = {
+            ...merged.landArea,
+            checkerVerify: conv.checkerVerify,
+            landMeta: {
+              localValue: conv.localValue,
+              unit: conv.unit,
+              hectares: conv.hectares,
+              districtKnown: conv.districtKnown,
+              districtUsed: conv.districtUsed,
+            },
+          };
+        }
+        onUpdateFields(merged);
         notify({
           title: `${docType === 'aadhaar' ? 'Aadhaar' : 'Passbook'} Scanned`,
-          description: `Extracted ${Object.keys(res.fields).length} field(s).`,
+          description: `Extracted ${Object.keys(res.fields).length} field(s) via AI Vision.`,
           variant: 'success',
         });
       }
@@ -253,14 +274,19 @@ export function Step4PaperForm({
         >
           <Camera className="h-14 w-14 text-brand-600" />
           <span className="text-base font-extrabold text-stone-900">
-            {analyzing ? 'Scanning form with AI Vision...' : pack.uploadBlankForm}
+            {analyzing ? 'Scanning blank form with Claude Vision...' : pack.uploadBlankForm}
+          </span>
+          <span className="text-xs font-semibold text-stone-500">
+            Take live photo, upload from gallery, or test with the bundled blank paper form
           </span>
         </button>
 
         <CameraScanModal
           open={cameraMode === 'form'}
           title={pack.uploadBlankForm}
-          subtitle="Hold the blank paper form flat inside the frame"
+          subtitle="Hold the blank paper form flat or load the sample offline form"
+          sampleUrl="/samples/sample-blank-paper-form.png"
+          sampleLabel="Sample Blank Form"
           onClose={() => setCameraMode(null)}
           onCapture={(url) => void analyzeImage(url)}
         />
@@ -300,12 +326,17 @@ export function Step4PaperForm({
                 }`}
               >
                 <span
-                  className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-extrabold text-white shadow ${
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold text-white shadow ${
                     isCurrent ? 'bg-brand-600' : filled ? 'bg-green-700' : 'bg-stone-800'
                   }`}
                 >
                   {pf.order}
                 </span>
+                {filled && (
+                  <span className="ml-1 truncate rounded bg-white/90 px-1 text-[9px] font-extrabold text-green-900">
+                    {fields[pf.key]?.value}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -449,7 +480,13 @@ export function Step4PaperForm({
       <CameraScanModal
         open={cameraMode === 'aadhaar' || cameraMode === 'passbook'}
         title={cameraMode === 'passbook' ? pack.scanPassbook : pack.scanAadhaar}
-        subtitle="Hold document steady inside the frame"
+        subtitle="Hold document steady inside the frame or load a sample photo"
+        sampleUrl={
+          cameraMode === 'passbook'
+            ? '/samples/sample-bank-passbook.png'
+            : '/samples/sample-aadhaar-card.png'
+        }
+        sampleLabel={cameraMode === 'passbook' ? 'Sample Passbook' : 'Sample Aadhaar'}
         onClose={() => setCameraMode(null)}
         onCapture={(url) => {
           if (cameraMode === 'aadhaar' || cameraMode === 'passbook') {

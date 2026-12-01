@@ -233,7 +233,13 @@ export function Step4OnlineForm({
       }
 
       if (res.fields && Object.keys(res.fields).length > 0) {
-        const merged = recalcLandIfDistrict({ ...fields, ...res.fields });
+        const incoming: Record<string, ExtractedField> = { ...fields };
+        for (const [k, v] of Object.entries(res.fields)) {
+          if (!incoming[k]?.value || v.confidence !== 'low') {
+            incoming[k] = v;
+          }
+        }
+        const merged = recalcLandIfDistrict(incoming);
         onUpdateFields(merged);
         notify({
           title: `${docType === 'aadhaar' ? 'Aadhaar' : 'Passbook'} Scanned`,
@@ -429,11 +435,24 @@ export function Step4OnlineForm({
         {pack.readBackTitle} <ArrowRight className="h-4 w-4" />
       </button>
 
+      {/* Scanning Banner */}
+      {busy && (
+        <div className="rounded-2xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-center text-xs font-extrabold text-blue-900">
+          AI Vision / Claude is processing...
+        </div>
+      )}
+
       {/* Real Camera Scanner Modal */}
       <CameraScanModal
         open={cameraDocType !== null}
         title={cameraDocType === 'passbook' ? pack.scanPassbook : pack.scanAadhaar}
-        subtitle="Hold document steady inside the frame"
+        subtitle="Hold document steady inside the frame or load a sample photo"
+        sampleUrl={
+          cameraDocType === 'passbook'
+            ? '/samples/sample-bank-passbook.png'
+            : '/samples/sample-aadhaar-card.png'
+        }
+        sampleLabel={cameraDocType === 'passbook' ? 'Sample Passbook' : 'Sample Aadhaar'}
         onClose={() => setCameraDocType(null)}
         onCapture={(dataUrl) => {
           if (cameraDocType) {

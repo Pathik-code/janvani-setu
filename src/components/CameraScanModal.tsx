@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, RefreshCw, Upload, X, AlertCircle } from 'lucide-react';
+import { Camera, Check, RefreshCw, Upload, X, AlertCircle, Image as ImageIcon } from 'lucide-react';
 
 interface Props {
   open: boolean;
   title: string;
   subtitle?: string;
+  sampleUrl?: string;
+  sampleLabel?: string;
   onCapture: (imageDataUrl: string) => void;
   onClose: () => void;
 }
@@ -12,14 +14,24 @@ interface Props {
 /**
  * Real Camera Scanner Modal:
  * - Opens live device camera via navigator.mediaDevices.getUserMedia
- * - Falls back smoothly to file/camera picker if camera permission is denied or unavailable
+ * - Offers Upload Photo / Gallery picker
+ * - Offers optional bundled high-res Sample PNG (sent as real base64 PNG to live AI Vision)
  * - Stops all camera tracks cleanly on close/unmount
  */
-export function CameraScanModal({ open, title, subtitle, onCapture, onClose }: Props) {
+export function CameraScanModal({
+  open,
+  title,
+  subtitle,
+  sampleUrl,
+  sampleLabel,
+  onCapture,
+  onClose,
+}: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
+  const [loadingSample, setLoadingSample] = useState(false);
   const [capturedUrl, setCapturedUrl] = useState<string | null>(null);
 
   const stopCamera = () => {
@@ -35,7 +47,7 @@ export function CameraScanModal({ open, title, subtitle, onCapture, onClose }: P
     setCapturedUrl(null);
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError('Live camera API is not available in this browser. Use Upload Photo below.');
+      setCameraError('Live camera API is not available in this browser. Use Upload or Sample Photo below.');
       return;
     }
 
@@ -57,7 +69,7 @@ export function CameraScanModal({ open, title, subtitle, onCapture, onClose }: P
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Camera permission denied or no camera found.';
-      setCameraError(`Could not open camera (${msg}). You can still upload a photo below.`);
+      setCameraError(`Could not open camera (${msg}). Use Upload or Sample Photo below.`);
     }
   };
 
@@ -102,6 +114,28 @@ export function CameraScanModal({ open, title, subtitle, onCapture, onClose }: P
     reader.readAsDataURL(file);
   };
 
+  const handleLoadSample = async () => {
+    if (!sampleUrl) return;
+    setLoadingSample(true);
+    try {
+      const res = await fetch(sampleUrl);
+      const blob = await res.blob();
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Read error'));
+        reader.onerror = () => reject(new Error('Failed to load sample image'));
+        reader.readAsDataURL(blob);
+      });
+      stopCamera();
+      setCapturedUrl(dataUrl);
+    } catch {
+      setCameraError('Could not load sample image.');
+    } finally {
+      setLoadingSample(false);
+    }
+  };
+
   const handleConfirm = () => {
     if (!capturedUrl) return;
     const url = capturedUrl;
@@ -134,7 +168,7 @@ export function CameraScanModal({ open, title, subtitle, onCapture, onClose }: P
         {/* Camera / Preview Area */}
         <div className="relative flex aspect-[4/3] w-full items-center justify-center bg-stone-950">
           {capturedUrl ? (
-            <img src={capturedUrl} alt="Captured document" className="h-full w-full object-contain" />
+            <img src={capturedUrl} alt="Captured document" className="h-full w-full object-contain bg-stone-900" />
           ) : cameraError ? (
             <div className="flex flex-col items-center gap-2 p-6 text-center text-white">
               <AlertCircle className="h-10 w-10 text-amber-400" />
@@ -148,7 +182,6 @@ export function CameraScanModal({ open, title, subtitle, onCapture, onClose }: P
                 muted
                 className="h-full w-full object-cover"
               />
-              {/* Framing Guide */}
               <div className="pointer-events-none absolute inset-4 rounded-2xl border-2 border-dashed border-white/70" />
               {!cameraReady && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-sm font-bold text-white">
@@ -160,7 +193,7 @@ export function CameraScanModal({ open, title, subtitle, onCapture, onClose }: P
         </div>
 
         {/* Actions */}
-        <div className="flex flex-col gap-2.5 p-4">
+        <div className="flex flex-col gap-2 p-4">
           {capturedUrl ? (
             <div className="flex gap-2">
               <button
@@ -169,7 +202,7 @@ export function CameraScanModal({ open, title, subtitle, onCapture, onClose }: P
                 className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-trust-600 py-3.5 text-base font-extrabold text-white shadow hover:bg-trust-700"
               >
                 <Check className="h-5 w-5" />
-                Scan &amp; Read Photo
+                Scan with AI Vision
               </button>
               <button
                 type="button"
@@ -187,27 +220,41 @@ export function CameraScanModal({ open, title, subtitle, onCapture, onClose }: P
                   type="button"
                   disabled={!cameraReady}
                   onClick={handleSnap}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 py-4 text-base font-extrabold text-white shadow hover:bg-brand-600 disabled:opacity-40"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 py-3.5 text-base font-extrabold text-white shadow hover:bg-brand-600 disabled:opacity-40"
                 >
-                  <Camera className="h-6 w-6" />
+                  <Camera className="h-5 w-5" />
                   Take Photo / फोटो लें
                 </button>
               )}
 
-              <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-stone-300 bg-stone-50 py-3 text-sm font-bold text-stone-800 hover:bg-stone-100">
-                <Upload className="h-4 w-4 text-brand-600" />
-                Upload Photo / Gallery
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleFilePick(f);
-                  }}
-                />
-              </label>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl border-2 border-stone-300 bg-stone-50 py-2.5 px-3 text-xs font-bold text-stone-800 hover:bg-stone-100">
+                  <Upload className="h-4 w-4 text-brand-600" />
+                  Upload Photo
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleFilePick(f);
+                    }}
+                  />
+                </label>
+
+                {sampleUrl && (
+                  <button
+                    type="button"
+                    disabled={loadingSample}
+                    onClick={() => void handleLoadSample()}
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-brand-300 bg-brand-50 py-2.5 px-3 text-xs font-extrabold text-brand-700 hover:bg-brand-100 disabled:opacity-50"
+                  >
+                    <ImageIcon className="h-4 w-4" />
+                    {loadingSample ? 'Loading...' : sampleLabel || 'Sample Photo'}
+                  </button>
+                )}
+              </div>
             </>
           )}
         </div>

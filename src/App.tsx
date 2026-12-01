@@ -180,6 +180,8 @@ export function App() {
               route={session.route}
               settings={session.settings}
               fields={session.fields}
+              paperImageDataUrl={session.paperImageDataUrl}
+              paperFields={session.paperFields}
               onUpdateFields={(fields) => setSession((s) => ({ ...s, fields }))}
               onConfirmAll={() => {
                 if (session.route === 'online') {

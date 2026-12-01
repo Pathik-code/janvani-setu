@@ -6,6 +6,7 @@ import type {
   FormFieldDef,
   FormRoute,
   LangCode,
+  PaperFieldBox,
   SchemeId,
 } from '../types';
 import { SCHEME_TEMPLATES } from '../config/schemes';
@@ -28,6 +29,8 @@ interface Props {
   route: FormRoute;
   settings: AppSettings;
   fields: Record<string, ExtractedField>;
+  paperImageDataUrl?: string | null;
+  paperFields?: PaperFieldBox[];
   onUpdateFields: (next: Record<string, ExtractedField>) => void;
   onConfirmAll: () => void;
   notify: ToastDispatcher;
@@ -36,8 +39,11 @@ interface Props {
 export function Step5ReadBack({
   lang,
   schemeId,
+  route,
   settings,
   fields,
+  paperImageDataUrl,
+  paperFields = [],
   onUpdateFields,
   onConfirmAll,
   notify,
@@ -165,6 +171,37 @@ export function Step5ReadBack({
           {pack.playAllReadBack}
         </button>
       </div>
+
+      {/* Annotated Paper Form Thumbnail for Family / Bank Checkers */}
+      {route === 'paper' && paperImageDataUrl && paperFields.length > 0 && (
+        <div className="relative overflow-hidden rounded-2xl border-2 border-stone-300 bg-white shadow-sm">
+          <img src={paperImageDataUrl} alt="Annotated paper form" className="w-full object-contain" />
+          {paperFields.map((pf) => {
+            const val = fields[pf.key]?.value;
+            return (
+              <div
+                key={pf.order}
+                style={{
+                  left: `${pf.box.x}%`,
+                  top: `${pf.box.y}%`,
+                  width: `${pf.box.width}%`,
+                  height: `${pf.box.height}%`,
+                }}
+                className="absolute flex items-center rounded border-2 border-green-600 bg-green-500/10 px-1"
+              >
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-green-700 text-[10px] font-extrabold text-white">
+                  {pf.order}
+                </span>
+                {val && (
+                  <span className="ml-1 truncate rounded bg-white/95 px-1 text-[10px] font-extrabold text-stone-900">
+                    {val}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Numbered Cards for Family / Bank Checkers */}
       <div className="flex flex-col gap-2">
